@@ -1,0 +1,15 @@
+{
+  "name": "owen-blog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Owen的Blog — 个人博客与知识库 (owenwang.cv)",
+  "scripts": {
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:preview": "vitepress preview docs"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.3"
+  }
+}
