@@ -1,4 +1,119 @@
-import { defineConfig } from 'vitepress'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type DefaultTheme } from 'vitepress'
+
+const docsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+const folderLabels: Record<string, string> = {
+  'getting-started': '建站与写作'
+}
+
+function getMarkdownTitle(filePath: string, fallback: string): string {
+  const content = fs.readFileSync(filePath, 'utf-8')
+  const match = content.match(/^#\s+(.+)$/m)
+  return match ? match[1].trim() : fallback
+}
+
+function getMarkdownDate(filePath: string): string {
+  const content = fs.readFileSync(filePath, 'utf-8')
+  const frontmatter = content.match(/^---\n([\s\S]*?)\n---/)
+  if (!frontmatter) return ''
+  const dateMatch = frontmatter[1].match(/^date:\s*['"]?(\d{4}-\d{2}-\d{2})['"]?/m)
+  return dateMatch ? dateMatch[1] : ''
+}
+
+function buildBlogSidebar(): DefaultTheme.SidebarItem[] {
+  const blogDir = path.join(docsDir, 'blog')
+  const items: Array<{ text: string; link: string; date: string }> = []
+
+  if (fs.existsSync(blogDir)) {
+    for (const entry of fs.readdirSync(blogDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.md') || entry.name === 'index.md') continue
+      const slug = entry.name.slice(0, -3)
+      const fullPath = path.join(blogDir, entry.name)
+      items.push({
+        text: getMarkdownTitle(fullPath, slug),
+        link: `/blog/${slug}`,
+        date: getMarkdownDate(fullPath)
+      })
+    }
+  }
+
+  items.sort((a, b) => b.date.localeCompare(a.date) || a.text.localeCompare(b.text, 'zh-CN'))
+
+  return [
+    {
+      text: '博客文章',
+      items: [
+        { text: '文章目录', link: '/blog/' },
+        ...items.map(({ text, link }) => ({ text, link }))
+      ]
+    }
+  ]
+}
+
+function buildNotesSidebar(): DefaultTheme.SidebarItem[] {
+  const notesDir = path.join(docsDir, 'notes')
+  const groups: DefaultTheme.SidebarItem[] = [
+    {
+      text: '知识库总览',
+      items: [{ text: '索引', link: '/notes/' }]
+    }
+  ]
+
+  if (!fs.existsSync(notesDir)) return groups
+
+  const rootItems: DefaultTheme.SidebarItem[] = []
+  const entries = fs.readdirSync(notesDir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || entry.name === 'assets' || entry.name === 'images') continue
+    const fullPath = path.join(notesDir, entry.name)
+
+    if (entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'index.md') {
+      const slug = entry.name.slice(0, -3)
+      rootItems.push({
+        text: getMarkdownTitle(fullPath, slug),
+        link: `/notes/${slug}`
+      })
+    } else if (entry.isDirectory()) {
+      const subItems: DefaultTheme.SidebarItem[] = []
+      const subFiles = fs.readdirSync(fullPath, { withFileTypes: true })
+        .filter((f) => f.isFile() && f.name.endsWith('.md'))
+        .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+
+      for (const f of subFiles) {
+        const subSlug = f.name.slice(0, -3)
+        const subFullPath = path.join(fullPath, f.name)
+        const link = subSlug === 'index' ? `/notes/${entry.name}/` : `/notes/${entry.name}/${subSlug}`
+        subItems.push({
+          text: getMarkdownTitle(subFullPath, subSlug === 'index' ? entry.name : subSlug),
+          link
+        })
+      }
+
+      if (subItems.length > 0) {
+        groups.push({
+          text: folderLabels[entry.name] ?? entry.name,
+          collapsed: false,
+          items: subItems
+        })
+      }
+    }
+  }
+
+  if (rootItems.length > 0) {
+    groups.push({
+      text: '未分类笔记',
+      collapsed: false,
+      items: rootItems
+    })
+  }
+
+  return groups
+}
 
 export default defineConfig({
   lang: 'zh-CN',
@@ -24,30 +139,8 @@ export default defineConfig({
     ],
 
     sidebar: {
-      '/blog/': [
-        {
-          text: '博客文章',
-          items: [
-            { text: '文章目录', link: '/blog/' },
-            { text: '你好，世界！我的博客上线了', link: '/blog/hello-world' }
-          ]
-        }
-      ],
-      '/notes/': [
-        {
-          text: '知识库总览',
-          items: [
-            { text: '索引', link: '/notes/' }
-          ]
-        },
-        {
-          text: '建站与写作',
-          collapsed: false,
-          items: [
-            { text: 'Markdown 写作速查', link: '/notes/getting-started/markdown-guide' }
-          ]
-        }
-      ]
+      '/blog/': buildBlogSidebar(),
+      '/notes/': buildNotesSidebar()
     },
 
     search: {
